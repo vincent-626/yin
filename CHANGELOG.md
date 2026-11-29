@@ -5,6 +5,8 @@ next version.
 
 ## Unreleased
 
+## 0.7.0 — 2026-11-29
+
 - Highlighting for Java, Makefiles, Dockerfiles, Jenkinsfiles and Groovy,
   and Go templates such as Helm's `.tpl` files, along with C, C++, C#, Ruby,
   Kotlin, Swift, Scala, PHP, Lua, SQL, Zig and others whose grammars weren't
