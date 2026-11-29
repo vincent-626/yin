@@ -63,6 +63,7 @@ pub(super) fn diff_file_header(
     file: &DiffFile,
     state: &Entity<DiffState>,
     note: Option<&'static str>,
+    generated: bool,
     cx: &App,
 ) -> AnyElement {
     let muted = cx.theme().muted_foreground;
@@ -123,6 +124,9 @@ pub(super) fn diff_file_header(
         )
         .when_some(note, |this, note| {
             this.child(tag(note, cx.theme().muted_foreground))
+        })
+        .when(generated, |this| {
+            this.child(tag("Generated", cx.theme().muted_foreground))
         })
         .children(status)
         .when(!file.is_binary(), |this| {

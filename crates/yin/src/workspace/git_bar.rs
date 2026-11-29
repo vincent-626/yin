@@ -80,7 +80,7 @@ fn more_menu(menu: PopupMenu, focus: gpui_kit::FocusHandle, has_pr: bool) -> Pop
         .menu("Commit", Box::new(Commit))
         .separator()
         .menu("Stash everything", Box::new(StashPush))
-        .menu("Pop a stash", Box::new(StashPop))
+        .menu("Pop the latest stash", Box::new(StashPop))
         .separator()
         .menu("Switch branch…", Box::new(SwitchBranch))
         .menu("Switch worktree…", Box::new(SwitchWorktree))

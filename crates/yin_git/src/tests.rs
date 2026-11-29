@@ -981,3 +981,49 @@ fn splits_a_multi_file_patch() {
     assert_eq!(files[1].rows().next().unwrap().text(), "c");
     assert!(FilePatch::split("").is_empty());
 }
+
+#[test]
+fn web_urls_from_remotes() {
+    use crate::{commit_web_url, web_url_of};
+    let github = Some("https://github.com/owner/repo".to_owned());
+    assert_eq!(web_url_of("git@github.com:owner/repo.git"), github);
+    assert_eq!(web_url_of("https://github.com/owner/repo.git"), github);
+    assert_eq!(web_url_of("https://github.com/owner/repo/"), github);
+    assert_eq!(web_url_of("ssh://git@github.com/owner/repo"), github);
+    assert_eq!(
+        web_url_of("https://user:token@github.com/owner/repo"),
+        github
+    );
+    assert_eq!(
+        web_url_of("ssh://git@gitlab.example.com:2222/group/sub/repo.git"),
+        Some("https://gitlab.example.com/group/sub/repo".to_owned())
+    );
+    assert_eq!(web_url_of("/srv/git/repo.git"), None);
+    assert_eq!(web_url_of("../other"), None);
+    assert_eq!(
+        commit_web_url("https://github.com/owner/repo", "abc123"),
+        "https://github.com/owner/repo/commit/abc123"
+    );
+}
+
+#[test]
+fn generated_files_by_attribute_and_name() {
+    let fx = Fixture::new();
+    fx.write(
+        ".gitattributes",
+        "api/*.ts linguist-generated\nCargo.lock linguist-generated=false\n",
+    );
+    let paths: Vec<String> = [
+        "api/client.ts",
+        "src/main.rs",
+        "Cargo.lock",
+        "web/yarn.lock",
+        "app.min.js",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let generated = fx.repo.generated_paths(&paths);
+    let mut generated: Vec<&str> = generated.iter().map(String::as_str).collect();
+    generated.sort();
+    assert_eq!(generated, ["api/client.ts", "app.min.js", "web/yarn.lock"]);
+}

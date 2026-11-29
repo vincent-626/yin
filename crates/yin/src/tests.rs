@@ -558,3 +558,33 @@ fn notes_follow_agent_edits_and_go_outdated(cx: &mut TestAppContext) {
     act(cx, actions::Refresh.boxed_clone());
     cx.update(|cx| assert!(workspace.read(cx).notes()[0].outdated));
 }
+
+#[gpui_kit::test]
+fn generated_files_arrive_folded_and_stashes_stay_out_of_the_list(cx: &mut TestAppContext) {
+    let dir = fixture();
+    let path = dir.path();
+    // A stash, which the list no longer shows.
+    std::fs::write(path.join("a.txt"), "one\nstashed\n").unwrap();
+    git(path, &["stash", "--quiet"]);
+    std::fs::write(path.join("a.txt"), "one\ntwo\n").unwrap();
+    std::fs::write(path.join("Cargo.lock"), "version = 4\n").unwrap();
+    let repo = Repository::open(path).unwrap();
+    let (window, workspace) = open(cx, repo);
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
+        .unwrap();
+
+    cx.update(|cx| {
+        let workspace = workspace.read(cx);
+        assert!(
+            workspace
+                .list_paths()
+                .iter()
+                .all(|path| !path.starts_with("stash@"))
+        );
+        let diff = workspace.diff_state();
+        let diff = diff.read(cx);
+        assert!(diff.is_file_collapsed("Cargo.lock"), "lockfile folds");
+        assert!(!diff.is_file_collapsed("a.txt"), "code stays open");
+    });
+}

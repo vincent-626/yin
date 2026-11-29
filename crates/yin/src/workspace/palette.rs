@@ -38,7 +38,7 @@ fn commands() -> Vec<(&'static str, MakeAction)> {
         ("Pull", || Box::new(Pull)),
         ("Push", || Box::new(Push)),
         ("Stash all changes", || Box::new(StashPush)),
-        ("Pop stash", || Box::new(StashPop)),
+        ("Pop the latest stash", || Box::new(StashPop)),
         ("Show changes", || Box::new(ShowChanges)),
         ("Show history", || Box::new(ShowHistory)),
         ("Show files", || Box::new(ShowFiles)),

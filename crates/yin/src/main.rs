@@ -2,6 +2,7 @@ mod assets;
 mod changes;
 mod hotkey;
 mod keymap;
+mod languages;
 mod notes;
 mod review;
 mod shell;
@@ -40,6 +41,7 @@ fn main() {
     app.on_reopen(windows::open_default);
     app.run(move |cx| {
         gpui_kit::init(cx);
+        languages::register();
         shell::init(cx);
         workspace::init(cx);
         let mut problems = keymap::load(cx);

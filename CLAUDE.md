@@ -31,6 +31,11 @@ published crate is the problem; mark each changed file with the "Modified by
 yin" comment at its top and list the change in `vendor/README.md`. Keep its
 licence file. It is excluded from the workspace, so clippy and tests skip it.
 
+Grammars gpui-component lacks (Dockerfile, Groovy, Go templates) live in
+`crates/yin_grammars` and are registered at launch (`crates/yin/src/languages.rs`).
+A new one also needs its file names in `yin_grammars::for_file_name` and in
+the vendored diff's `detected_language`.
+
 ## References (read, don't depend)
 
 `ref/` holds shallow clones, gitignored. Create them with `script/bootstrap-refs`.

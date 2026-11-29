@@ -19,4 +19,13 @@ lucide="$(dirname "$assets")/LICENSE-LUCIDE"
   printf -- '--------------------------------------------------------------------------------\n\n'
   cat "$lucide"
 } >> "$out"
+
+# The Go template grammar is compiled from source vendored in vendor/, which
+# cargo-about can't see.
+{
+  printf '\n--------------------------------------------------------------------------------\n'
+  printf 'MIT License (tree-sitter-go-template)\nUsed by: Helm and Go template highlighting, compiled into yin_grammars\n'
+  printf -- '--------------------------------------------------------------------------------\n\n'
+  cat vendor/tree-sitter-go-template/LICENSE
+} >> "$out"
 echo "$out"

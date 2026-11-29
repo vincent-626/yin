@@ -156,6 +156,14 @@ fn paint_line_blame(
     let Some(line) = lines.get(row) else {
         return;
     };
+    // Off-screen lines are placed on the first visible one: skip them.
+    let display_row = state.display_map().buffer_line_to_display_row(row);
+    if !state
+        .visible_row_range()
+        .is_some_and(|visible| visible.contains(&display_row))
+    {
+        return;
+    }
     let end = state.text().line_end_offset(row);
     let Some(at) = state.range_to_bounds(&(end..end)) else {
         return;

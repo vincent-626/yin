@@ -1,3 +1,4 @@
+// Modified by yin (https://github.com/vincent-626/yin); see vendor/README.md.
 //! Presentation prepared on a background thread: syntax captures, as
 //! theme-independent highlight names or an application highlighter's styles,
 //! and inline changes between paired lines.
@@ -327,6 +328,12 @@ pub(crate) fn detected_language(path: &str) -> SharedString {
     let name = path.rsplit(['/', '\\']).next().unwrap_or("").to_lowercase();
     let language = match name.as_str() {
         "makefile" | "gnumakefile" => "make",
+        // yin: grammars yin registers itself (crates/yin_grammars); keep the
+        // names in step with yin_grammars::for_file_name.
+        "dockerfile" | "containerfile" => "dockerfile",
+        "jenkinsfile" => "groovy",
+        _ if name.starts_with("dockerfile.") || name.ends_with(".dockerfile") => "dockerfile",
+        _ if name.starts_with("jenkinsfile.") => "groovy",
         "cmakelists.txt" => "cmake",
         _ => match name.rsplit_once('.').map(|(_, extension)| extension) {
             Some("jsx" | "mjs" | "cjs") => "javascript",
@@ -335,6 +342,9 @@ pub(crate) fn detected_language(path: &str) -> SharedString {
             Some("h") => "c",
             Some("htm") => "html",
             Some("gql") => "graphql",
+            Some("mk" | "mak") => "make",
+            Some("groovy" | "gradle") => "groovy",
+            Some("tpl" | "gotmpl" | "tmpl") => "gotmpl",
             Some("exs") => "elixir",
             Some(
                 extension @ ("astro" | "sh" | "bash" | "c" | "cmake" | "cs" | "cpp" | "css"

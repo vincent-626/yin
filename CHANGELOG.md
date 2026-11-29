@@ -5,6 +5,29 @@ next version.
 
 ## Unreleased
 
+- Highlighting for Java, Makefiles, Dockerfiles, Jenkinsfiles and Groovy,
+  and Go templates such as Helm's `.tpl` files, along with C, C++, C#, Ruby,
+  Kotlin, Swift, Scala, PHP, Lua, SQL, Zig and others whose grammars weren't
+  switched on.
+- Generated files fold in the diffs, as on GitHub, with a "Generated" tag:
+  anything `.gitattributes` marks `linguist-generated`, plus lockfiles,
+  minified bundles and protobuf output. `linguist-generated=false` opts a file
+  back in.
+- A commit's page on GitHub (or another host) opens from the link beside its
+  hash in History.
+- File headers in the diff stay within the window's width, so their counts and
+  buttons don't scroll off past a long line.
+- The + for a note sits on the column between the line numbers and the code,
+  as on GitHub, covering neither.
+- Diff code shows the text cursor.
+- `cmd-f` in the changes starts from the selected text.
+- A button at the right of the title bar hides or shows the sidebar
+  (`cmd-b`).
+- Stashes no longer show in the Changes list; stash and pop the latest from
+  the git menu, the palette, `s` and `shift-s`.
+- Fixed: inline blame and hover cards stuck to the top of the file once their
+  line scrolled out of view.
+
 ## 0.6.0 — 2026-11-05
 
 - Inline blame, as in Zed: the cursor's line in a file shows who last changed

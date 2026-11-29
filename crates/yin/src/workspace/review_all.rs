@@ -26,7 +26,7 @@ impl Workspace {
     /// pane shows by itself instead of the changes diff.
     pub(super) fn shows_one_file(&self) -> bool {
         self.selected_key()
-            .is_some_and(|key| matches!(key.section, Section::Conflicts | Section::Stashes))
+            .is_some_and(|key| key.section == Section::Conflicts)
     }
 
     /// Rebuilds the combined patch; keeps the scroll position when unchanged.
@@ -43,17 +43,23 @@ impl Workspace {
                     })?;
                     let files = DiffFile::parse(&patch)
                         .map_err(|error| anyhow::anyhow!("couldn't read the diff: {error}"))?;
-                    anyhow::Ok((patch, files))
+                    let paths: Vec<String> =
+                        files.iter().map(|file| file.path().to_string()).collect();
+                    let generated = repo.generated_paths(&paths);
+                    anyhow::Ok((patch, files, generated))
                 })
                 .await;
             this.update(cx, |this, cx| {
                 match result {
-                    Ok((patch, files)) => {
+                    Ok((patch, files, generated)) => {
                         if patch != this.all_patch {
                             this.all_patch = patch;
                             this.follow_notes();
                             this.research_diff(DiffPane::Changes, cx);
                             let reviewed = this.reviewed.clone();
+                            let folded: Vec<String> =
+                                reviewed.iter().chain(&generated).cloned().collect();
+                            this.note_generated(generated);
                             this.all_diff.update(cx, |diff, cx| {
                                 let before: std::collections::HashSet<String> = diff
                                     .files()
@@ -61,8 +67,9 @@ impl Workspace {
                                     .map(|file| file.path().to_string())
                                     .collect();
                                 diff.set_files(files, cx);
-                                // Viewed files arrive folded, as on GitHub.
-                                for path in reviewed.iter().filter(|path| !before.contains(*path)) {
+                                // Viewed and generated files arrive folded, as on
+                                // GitHub.
+                                for path in folded.iter().filter(|path| !before.contains(*path)) {
                                     diff.set_file_collapsed(path, true, cx);
                                 }
                             });
@@ -218,6 +225,7 @@ impl Workspace {
                     let state = self.all_diff.clone();
                     let whole = self.whole_files.clone();
                     let reviewed = self.reviewed.clone();
+                    let generated = self.generated.clone();
                     let owner = cx.entity().downgrade();
                     move |file, _, cx| {
                         let staged =
@@ -230,6 +238,7 @@ impl Workspace {
                         let path = file.path().to_string();
                         let is_whole = whole.contains(&path);
                         let viewed = reviewed.contains(&path);
+                        let is_generated = generated.contains(&path);
                         let (open_owner, view_owner, owner) =
                             (owner.clone(), owner.clone(), owner.clone());
                         let (open_path, view_path) = (path.clone(), path.clone());
@@ -239,12 +248,13 @@ impl Workspace {
                             .w_full()
                             .min_w_0()
                             .gap_1()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(style::diff_file_header(file, &state, staged, cx)),
-                            )
+                            .child(div().flex_1().min_w_0().child(style::diff_file_header(
+                                file,
+                                &state,
+                                staged,
+                                is_generated,
+                                cx,
+                            )))
                             .child(
                                 Button::new(SharedString::from(format!("open-{path}")))
                                     .cursor_pointer()

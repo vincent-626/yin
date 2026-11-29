@@ -77,32 +77,48 @@ impl Workspace {
         let Some(pane) = self.active_pane() else {
             return;
         };
-        if let Some(find) = self.diff_find.as_ref().filter(|find| find.pane == pane) {
-            let input = find.input.clone();
-            input.update(cx, |input, cx| input.focus(window, cx));
-            return;
+        // Selected text becomes the query, as in an editor.
+        let selected = self.diff_in(pane).read(cx).selected_text(cx);
+        let selected = selected.trim_end_matches('\n');
+        let query =
+            (!selected.trim().is_empty() && !selected.contains('\n') && selected.len() <= 200)
+                .then(|| selected.to_owned());
+        if self.diff_find.as_ref().is_none_or(|find| find.pane != pane) {
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in changes"));
+            let events =
+                cx.subscribe_in(
+                    &input,
+                    window,
+                    |this, _, event: &InputEvent, _, cx| match event {
+                        InputEvent::Change => this.search_diff(cx),
+                        InputEvent::PressEnter { shift, .. } => {
+                            this.step_diff_find(if *shift { -1 } else { 1 }, cx)
+                        }
+                        _ => {}
+                    },
+                );
+            self.diff_find = Some(DiffFind {
+                pane,
+                input,
+                matches: Vec::new(),
+                current: 0,
+                _input_events: events,
+            });
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in changes"));
-        let events =
-            cx.subscribe_in(
-                &input,
-                window,
-                |this, _, event: &InputEvent, _, cx| match event {
-                    InputEvent::Change => this.search_diff(cx),
-                    InputEvent::PressEnter { shift, .. } => {
-                        this.step_diff_find(if *shift { -1 } else { 1 }, cx)
-                    }
-                    _ => {}
-                },
-            );
-        input.update(cx, |input, cx| input.focus(window, cx));
-        self.diff_find = Some(DiffFind {
-            pane,
-            input,
-            matches: Vec::new(),
-            current: 0,
-            _input_events: events,
+        let Some(input) = self.diff_find.as_ref().map(|find| find.input.clone()) else {
+            return;
+        };
+        input.update(cx, |input, cx| {
+            if let Some(query) = &query {
+                input.set_value(query.clone(), window, cx);
+            }
+            input.select_all(window, cx);
+            input.focus(window, cx);
         });
+        // Setting the value doesn't raise a change.
+        if query.is_some() {
+            self.search_diff(cx);
+        }
         cx.notify();
     }
 
@@ -178,6 +194,15 @@ impl Workspace {
                 diff.set_file_collapsed(path, collapse, cx);
             }
         });
+    }
+
+    /// Remembers which files are generated, for their headers' tag.
+    pub(super) fn note_generated(&mut self, generated: std::collections::HashSet<String>) {
+        if !generated.is_subset(&self.generated) {
+            let mut all = (*self.generated).clone();
+            all.extend(generated);
+            self.generated = Arc::new(all);
+        }
     }
 
     /// Shows all of `path` in the changes diff, or only its changes again.

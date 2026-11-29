@@ -32,16 +32,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.selected_key().map(|key| key.section) {
-            Some(Section::Conflicts) => {
-                window.push_notification("Resolve the conflict, then mark it resolved.", cx);
-                return;
-            }
-            Some(Section::Stashes) => {
-                window.push_notification("Pop the stash to stage its changes.", cx);
-                return;
-            }
-            _ => {}
+        if self
+            .selected_key()
+            .is_some_and(|key| key.section == Section::Conflicts)
+        {
+            window.push_notification("Resolve the conflict, then mark it resolved.", cx);
+            return;
         }
         let Some(range) = self.all_diff.read(cx).selected_lines() else {
             window.push_notification("Select lines in the diff first.", cx);

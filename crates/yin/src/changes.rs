@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use yin_git::{Change, DiffTarget, FileStatus, Stash, Status, StatusEntry};
+use yin_git::{Change, DiffTarget, FileStatus, Status, StatusEntry};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -10,7 +10,6 @@ pub enum Section {
     Staged,
     Changes,
     Untracked,
-    Stashes,
 }
 
 impl Section {
@@ -20,17 +19,15 @@ impl Section {
             Self::Staged => "Staged",
             Self::Changes => "Changes",
             Self::Untracked => "Untracked",
-            Self::Stashes => "Stashes",
         }
     }
 
-    /// The working-tree diff this section's files show; stashes have none.
-    pub fn diff_target(self) -> Option<DiffTarget> {
+    /// The working-tree diff this section's files show.
+    pub fn diff_target(self) -> DiffTarget {
         match self {
-            Self::Staged => Some(DiffTarget::Staged),
-            Self::Conflicts | Self::Changes => Some(DiffTarget::Unstaged),
-            Self::Untracked => Some(DiffTarget::Untracked),
-            Self::Stashes => None,
+            Self::Staged => DiffTarget::Staged,
+            Self::Conflicts | Self::Changes => DiffTarget::Unstaged,
+            Self::Untracked => DiffTarget::Untracked,
         }
     }
 
@@ -40,8 +37,7 @@ impl Section {
     }
 }
 
-/// A file in one section. The same path can appear in Staged and Changes. For
-/// a stash, `path` is its reference, `stash@{n}`.
+/// A file in one section. The same path can appear in Staged and Changes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FileKey {
     pub section: Section,
@@ -58,7 +54,6 @@ pub enum Row {
         section: Section,
         entry: StatusEntry,
     },
-    Stash(Stash),
 }
 
 impl Row {
@@ -67,10 +62,6 @@ impl Row {
             Row::File { section, entry } => Some(FileKey {
                 section: *section,
                 path: entry.path.clone(),
-            }),
-            Row::Stash(stash) => Some(FileKey {
-                section: Section::Stashes,
-                path: stash.reference(),
             }),
             Row::Header { .. } => None,
         }
@@ -94,7 +85,7 @@ pub fn change_for(section: Section, entry: &StatusEntry) -> Change {
 
 /// The list's rows. Files in `hidden` are left out, except conflicts, which
 /// always need attention.
-pub fn rows(status: &Status, stashes: &[Stash], hidden: &HashSet<String>) -> Vec<Row> {
+pub fn rows(status: &Status, hidden: &HashSet<String>) -> Vec<Row> {
     let shown = |entry: &&StatusEntry| !hidden.contains(&entry.path);
     let sections: [(Section, Vec<&StatusEntry>); 4] = [
         (Section::Conflicts, status.conflicted().collect()),
@@ -118,13 +109,6 @@ pub fn rows(status: &Status, stashes: &[Stash], hidden: &HashSet<String>) -> Vec
             section,
             entry: entry.clone(),
         }));
-    }
-    if !stashes.is_empty() {
-        rows.push(Row::Header {
-            section: Section::Stashes,
-            count: stashes.len(),
-        });
-        rows.extend(stashes.iter().cloned().map(Row::Stash));
     }
     rows
 }
@@ -201,13 +185,12 @@ mod tests {
 
     #[test]
     fn groups_files_by_section() {
-        let rows = rows(&status(), &[], &HashSet::new());
+        let rows = rows(&status(), &HashSet::new());
         let shape: Vec<String> = rows
             .iter()
             .map(|row| match row {
                 Row::Header { section, count } => format!("# {} {count}", section.title()),
                 Row::File { entry, .. } => entry.path.clone(),
-                Row::Stash(stash) => stash.message.clone(),
             })
             .collect();
         assert_eq!(
@@ -226,7 +209,7 @@ mod tests {
 
     #[test]
     fn navigation_skips_headers_and_stops_at_ends() {
-        let rows = rows(&status(), &[], &HashSet::new());
+        let rows = rows(&status(), &HashSet::new());
         assert_eq!(step(&rows, None, 1), Some(1));
         assert_eq!(step(&rows, Some(2), 1), Some(4));
         assert_eq!(step(&rows, Some(4), -1), Some(2));
@@ -236,7 +219,7 @@ mod tests {
 
     #[test]
     fn reselects_same_file_or_neighbor() {
-        let rows = rows(&status(), &[], &HashSet::new());
+        let rows = rows(&status(), &HashSet::new());
         let key = FileKey {
             section: Section::Changes,
             path: "both.rs".into(),
@@ -273,7 +256,7 @@ mod hiding_tests {
             ],
         };
         let hidden = HashSet::from(["a.rs".to_owned()]);
-        let rows = rows(&status, &[], &hidden);
+        let rows = rows(&status, &hidden);
         assert_eq!(rows.len(), 2);
         assert!(matches!(&rows[0], Row::Header { count: 1, .. }));
         assert_eq!(rows[1].key().unwrap().path, "b.rs");

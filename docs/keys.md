@@ -34,11 +34,11 @@ current key.
 | `r` / `shift-r` | Mark the file / everything reviewed |
 | `h` | Hide or show reviewed files |
 | `c` | Write the commit message |
-| `cmd-backspace` | Discard the file's changes (untracked files go to the Trash), or drop a stash |
+| `cmd-backspace` | Discard the file's changes (untracked files go to the Trash) |
 | `b` | Switch or create a branch |
 | `w` | Switch worktree |
 | `f` / `p` / `shift-p` | Fetch / pull / push |
-| `s` / `shift-s` | Stash everything / pop a stash |
+| `s` / `shift-s` | Stash everything / pop the latest stash |
 
 ## Diff
 
@@ -49,7 +49,7 @@ current key.
 | `s` | The same for their whole hunk |
 | `n`, or the + beside a line | Write a review note on the selected lines (`cmd-enter` adds it) |
 | `alt-enter` / `alt-space` | Open the file at the selected or last clicked line |
-| `cmd-f` | Find in the changes |
+| `cmd-f` | Find in the changes, starting from the selected text |
 
 ## History, files and search
 

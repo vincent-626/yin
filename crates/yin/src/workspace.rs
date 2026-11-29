@@ -315,6 +315,11 @@ pub struct Workspace {
     history_compare: Option<history::Compare>,
     /// The commit range whose messages are all listed, not just the newest.
     expanded_range: Option<(usize, usize)>,
+    /// The repository's web page, for linking commits to it.
+    web_url: Option<String>,
+    /// Generated files in the diffs (lockfiles, `linguist-generated`): they
+    /// arrive folded.
+    generated: Arc<std::collections::HashSet<String>>,
     /// The diff line last clicked, for opening the file there.
     clicked_line: Option<(
         annotations::DiffPane,
@@ -498,6 +503,8 @@ impl Workspace {
             commit_anchor: None,
             history_compare: None,
             expanded_range: None,
+            web_url: None,
+            generated: Arc::default(),
             clicked_line: None,
             stack: None,
             history_patch: String::new(),
@@ -637,6 +644,15 @@ impl Workspace {
     #[cfg(test)]
     pub fn selected_path(&self) -> Option<String> {
         self.selected_key().map(|key| key.path)
+    }
+
+    /// Every path the Changes list shows.
+    #[cfg(test)]
+    pub fn list_paths(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter_map(|row| row.key().map(|key| key.path))
+            .collect()
     }
 
     #[cfg(test)]
@@ -803,7 +819,7 @@ impl Workspace {
     /// Rebuilds the Changes list from the last status, keeping the selection.
     fn rebuild_rows(&mut self, cx: &mut Context<Self>) {
         let previous = self.selected_key();
-        let rows = changes::rows(&self.status, &self.stashes, &self.hidden_paths());
+        let rows = changes::rows(&self.status, &self.hidden_paths());
         let selected = changes::reselect(&rows, previous.as_ref(), self.selected);
         self.rows = Arc::new(rows);
         self.selected = selected;
@@ -847,19 +863,17 @@ impl Workspace {
             return;
         };
         let repo = self.repo.clone();
-        let stash = self.stash_for(&key.path);
         self._diff_task = cx.spawn(async move |this, cx| {
             let target = key.section.diff_target();
             let key_section = key.section;
             let path = key.path.clone();
             let result = cx
                 .background_spawn(async move {
-                    match (target, stash) {
-                        // A conflicted file is shown whole, markers included.
-                        _ if key_section == Section::Conflicts => repo.read_file(&path),
-                        (Some(target), _) => repo.diff(&path, target),
-                        (None, Some(stash)) => repo.stash_patch(&stash),
-                        (None, None) => Ok(String::new()),
+                    // A conflicted file is shown whole, markers included.
+                    if key_section == Section::Conflicts {
+                        repo.read_file(&path)
+                    } else {
+                        repo.diff(&path, target)
                     }
                 })
                 .await;
@@ -998,10 +1012,8 @@ impl Workspace {
         let Some(key) = self.rows.get(ix).and_then(Row::key) else {
             return;
         };
-        match key.section {
-            Section::Stashes => return,
-            Section::Conflicts => return self.mark_resolved(key, window, cx),
-            _ => {}
+        if key.section == Section::Conflicts {
+            return self.mark_resolved(key, window, cx);
         }
         self.run(
             move |repo| {
@@ -1050,12 +1062,6 @@ impl Workspace {
             Section::Untracked => true,
             Section::Staged | Section::Conflicts => {
                 window.push_notification("Unstage the file before discarding it.", cx);
-                return;
-            }
-            Section::Stashes => {
-                if let Some(stash) = self.stash_for(&key.path) {
-                    self.confirm_drop_stash(stash, window, cx);
-                }
                 return;
             }
         };
@@ -1264,8 +1270,43 @@ impl Workspace {
                         )
                     },
                 )
+                .child(
+                    Button::new("toggle-sidebar")
+                        .cursor_pointer()
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::empty().path(if self.sidebar_visible {
+                            "icons/panel-left-close.svg"
+                        } else {
+                            "icons/panel-left-open.svg"
+                        }))
+                        .tooltip_with_action(
+                            if self.sidebar_visible {
+                                "Hide sidebar"
+                            } else {
+                                "Show sidebar"
+                            },
+                            &ToggleSidebar,
+                            Some("Workspace"),
+                        )
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)),
+                        ),
+                )
                 .child(div().w_1()),
         )
+    }
+
+    fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar_visible = !self.sidebar_visible;
+        if !self.sidebar_visible {
+            if self.panel == Panel::Files {
+                self.focus_active_file(window, cx);
+            } else {
+                self.focus_diff(window, cx);
+            }
+        }
+        cx.notify();
     }
 
     fn render_changes(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1445,7 +1486,9 @@ impl Workspace {
                     this.child(div().flex_1().min_h_0().child(
                         Diff::new(&self.diff).line_number(true).render_header({
                             let state = self.diff.clone();
-                            move |file, _, cx| style::diff_file_header(file, &state, None, cx)
+                            move |file, _, cx| {
+                                style::diff_file_header(file, &state, None, false, cx)
+                            }
                         }),
                     ))
                 }
@@ -1525,33 +1568,25 @@ fn render_row(
                         .flex_1()
                         .child(format!("{} · {count}", section.title())),
                 )
-                .when(
-                    !matches!(section, Section::Stashes | Section::Conflicts),
-                    |this| {
-                        this.child(
-                            Button::new(("toggle-section", ix))
-                                .cursor_pointer()
-                                .ghost()
-                                .xsmall()
-                                .label(if section.is_staged() {
-                                    "Unstage all"
-                                } else {
-                                    "Stage all"
-                                })
-                                .on_click(move |_, window, cx| {
-                                    owner
-                                        .update(cx, |this, cx| {
-                                            this.toggle_section(section, window, cx)
-                                        })
-                                        .ok();
-                                }),
-                        )
-                    },
-                )
+                .when(section != Section::Conflicts, |this| {
+                    this.child(
+                        Button::new(("toggle-section", ix))
+                            .cursor_pointer()
+                            .ghost()
+                            .xsmall()
+                            .label(if section.is_staged() {
+                                "Unstage all"
+                            } else {
+                                "Stage all"
+                            })
+                            .on_click(move |_, window, cx| {
+                                owner
+                                    .update(cx, |this, cx| this.toggle_section(section, window, cx))
+                                    .ok();
+                            }),
+                    )
+                })
                 .into_any_element()
-        }
-        Row::Stash(stash) => {
-            stash::render_stash_row(ix, stash, selected == Some(ix), focused, owner, cx)
         }
         Row::File { section, entry } => {
             let change = changes::change_for(*section, entry);
@@ -1665,13 +1700,9 @@ impl Render for Workspace {
                 this.tree_shape = None;
                 this.refresh(cx)
             }))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
-                this.sidebar_visible = !this.sidebar_visible;
-                if !this.sidebar_visible {
-                    this.focus_diff(window, cx);
-                }
-                cx.notify();
-            }))
+            .on_action(
+                cx.listener(|this, _: &ToggleSidebar, window, cx| this.toggle_sidebar(window, cx)),
+            )
             .on_action(cx.listener(|this, _: &ToggleDiffMode, _, cx| {
                 this.diff_mode = match this.diff_mode {
                     DiffMode::Unified => DiffMode::Split,
@@ -1703,9 +1734,7 @@ impl Render for Workspace {
                 }),
             )
             .on_action(cx.listener(|this, _: &StashPush, window, cx| this.stash_push(window, cx)))
-            .on_action(
-                cx.listener(|this, _: &StashPop, window, cx| this.stash_pop(None, window, cx)),
-            )
+            .on_action(cx.listener(|this, _: &StashPop, window, cx| this.stash_pop(window, cx)))
             .on_action(cx.listener(|this, _: &ShowChanges, window, cx| {
                 this.show_panel(Panel::Changes, window, cx)
             }))

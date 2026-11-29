@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/yin", "crates/yin_fs", "crates/yin_git", "crates/yin_lsp"]
+members = [
+    "crates/yin",
+    "crates/yin_fs",
+    "crates/yin_git",
+    "crates/yin_grammars",
+    "crates/yin_lsp",
+]
 default-members = ["crates/yin"]
 # Third-party code we patch; not ours to lint or test.
 exclude = ["vendor"]
@@ -13,25 +19,16 @@ license = "MIT"
 [workspace.dependencies]
 yin_fs = { path = "crates/yin_fs" }
 yin_git = { path = "crates/yin_git" }
+yin_grammars = { path = "crates/yin_grammars" }
 yin_lsp = { path = "crates/yin_lsp" }
 
 anyhow = "1"
 # GPUI Kit re-exports GPUI (the `gpui-pre` snapshot it was built against) plus
 # gpui-component. Pin exactly: GPUI snapshots break API between releases.
+# Every grammar gpui-component bundles; yin_grammars adds the rest.
 gpui-kit = { version = "=0.8.1", features = [
-    "tree-sitter-rust",
-    "tree-sitter-toml",
-    "tree-sitter-markdown",
+    "tree-sitter-languages",
     "tree-sitter-markdown-inline",
-    "tree-sitter-javascript",
-    "tree-sitter-typescript",
-    "tree-sitter-tsx",
-    "tree-sitter-python",
-    "tree-sitter-go",
-    "tree-sitter-bash",
-    "tree-sitter-yaml",
-    "tree-sitter-css",
-    "tree-sitter-html",
 ] }
 
 # gpui-component 0.8.1 with yin's changes; see vendor/README.md.

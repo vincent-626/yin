@@ -1,3 +1,4 @@
+// Modified by yin (https://github.com/vincent-626/yin); see vendor/README.md.
 use std::{ops::Range, rc::Rc};
 
 use gpui::{
@@ -103,6 +104,15 @@ impl Popover {
     /// Get the bounds of the range in the editor, if it is visible.
     fn trigger_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
         let editor = self.editor.read(cx);
+        // yin: range_to_bounds places a range above the visible lines on the
+        // first visible line, so the card stuck to the top once its line
+        // scrolled away. Hide it instead.
+        let line = gpui_base::input::RopeExt::offset_to_position(editor.text(), self.range.start)
+            .line as usize;
+        let row = editor.display_map().buffer_line_to_display_row(line);
+        if !editor.visible_row_range()?.contains(&row) {
+            return None;
+        }
         editor.range_to_bounds(&self.range)
     }
 }

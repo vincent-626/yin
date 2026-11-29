@@ -94,13 +94,15 @@ impl Workspace {
                         Some(_) => None,
                         None => repo.stack().unwrap_or(None),
                     };
-                    anyhow::Ok((commits, stack))
+                    let web_url = repo.web_url();
+                    anyhow::Ok((commits, stack, web_url))
                 })
                 .await;
             this.update(cx, |this, cx| {
                 match result {
-                    Ok((commits, stack)) => {
+                    Ok((commits, stack, web_url)) => {
                         this.stack = stack;
+                        this.web_url = web_url;
                         let previous = this
                             .pending_commit
                             .take()
@@ -256,7 +258,10 @@ impl Workspace {
                     };
                     let files = DiffFile::parse(&patch)
                         .map_err(|error| anyhow::anyhow!("couldn't read diff: {error}"))?;
-                    anyhow::Ok((message, patch, files))
+                    let paths: Vec<String> =
+                        files.iter().map(|file| file.path().to_string()).collect();
+                    let generated = repo.generated_paths(&paths);
+                    anyhow::Ok((message, patch, files, generated))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -264,7 +269,7 @@ impl Workspace {
                     return;
                 }
                 match result {
-                    Ok((message, patch, files)) => {
+                    Ok((message, patch, files, generated)) => {
                         this.commit_detail = message.map(|message| CommitDetail {
                             oid: key.0.clone(),
                             selection: TextSelectionHandle::new(message.clone(), cx),
@@ -273,8 +278,13 @@ impl Workspace {
                         this.history_patch = patch;
                         this.place_history_notes();
                         this.research_diff(super::annotations::DiffPane::History, cx);
-                        this.history_diff
-                            .update(cx, |state, cx| state.set_files(files, cx));
+                        this.history_diff.update(cx, |state, cx| {
+                            state.set_files(files, cx);
+                            for path in &generated {
+                                state.set_file_collapsed(path, true, cx);
+                            }
+                        });
+                        this.note_generated(generated);
                         this.schedule_relayout(cx);
                     }
                     Err(error) => this.error = Some(error.to_string().into()),
@@ -623,6 +633,27 @@ impl Workspace {
                                         this.copy_commit_hash(&oid, window, cx)
                                     })),
                             )
+                            .when_some(self.web_url.clone(), |this, web_url| {
+                                let url = yin_git::commit_web_url(&web_url, &commit.oid);
+                                let site = if web_url.contains("github.com") {
+                                    "Open on GitHub"
+                                } else {
+                                    "Open on the web"
+                                };
+                                this.child(
+                                    div()
+                                        .id("open-commit-web")
+                                        .cursor_pointer()
+                                        .hover(|this| this.text_color(cx.theme().foreground))
+                                        .child(
+                                            Icon::empty().path("icons/external-link.svg").xsmall(),
+                                        )
+                                        .tooltip(move |window, cx| {
+                                            Tooltip::new(site).build(window, cx)
+                                        })
+                                        .on_click(move |_, _, cx| cx.open_url(&url)),
+                                )
+                            })
                             .child(
                                 div()
                                     .text_color(cx.theme().foreground)
@@ -670,8 +701,16 @@ impl Workspace {
                                 .line_number(true)
                                 .render_header({
                                     let state = self.history_diff.clone();
+                                    let generated = self.generated.clone();
                                     move |file, _, cx| {
-                                        super::style::diff_file_header(file, &state, None, cx)
+                                        let is_generated = generated.contains(file.path().as_ref());
+                                        super::style::diff_file_header(
+                                            file,
+                                            &state,
+                                            None,
+                                            is_generated,
+                                            cx,
+                                        )
                                     }
                                 }),
                             super::annotations::DiffPane::History,

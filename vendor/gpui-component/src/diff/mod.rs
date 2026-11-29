@@ -519,6 +519,8 @@ fn render_diff(
         content_width
     };
     let code = Rc::new(CodePresentation {
+        viewport_width: state.viewport().width,
+        horizontal: state.horizontal_scroll().clone(),
         files: state.files().to_vec(),
         presentations: state.presentations().to_vec(),
         mode,
@@ -765,6 +767,10 @@ fn body_focused(state: &DiffState, window: &Window, cx: &mut Context<DiffState>)
 }
 
 struct CodePresentation {
+    /// The visible width, and the horizontal scroll: file headers stay in
+    /// view however wide the code is (a yin change).
+    viewport_width: Pixels,
+    horizontal: gpui::ScrollHandle,
     files: Vec<DiffFile>,
     presentations: Vec<Option<Arc<FilePresentation>>>,
     mode: DiffMode,
@@ -1143,9 +1149,19 @@ fn render_file_header(
             .into_any_element();
     }
     let border = cx.theme().border;
+    // Pinned to the visible width, against the horizontal scroll, so its
+    // counts and buttons don't sit past the end of the longest line.
+    let width = code.viewport_width;
+    let scrolled = -code.horizontal.offset().x;
     v_flex()
         .id("file-header")
-        .w_full()
+        .map(|this| {
+            if width > px(0.) {
+                this.relative().left(scrolled).w(width)
+            } else {
+                this.w_full()
+            }
+        })
         .when(file > 0, |this| this.border_t_1())
         .border_b_1()
         .border_color(border)
@@ -1632,7 +1648,9 @@ fn add_annotation_button(
             .absolute()
             .top_0()
             .left(left)
-            .size(code.row_height)
+            // yin: as wide as the +/− column it sits on.
+            .w(code.rem)
+            .h(code.row_height)
             .flex()
             .items_center()
             .justify_center()
@@ -1760,14 +1778,9 @@ fn code_line(
         code.hover_highlight,
         DiffHoverHighlight::Line | DiffHoverHighlight::Both
     );
-    // yin: over the last line number, as on GitHub, instead of over the
-    // start of the code. The row's left padding is half a rem.
-    let add_left = if code.line_number && gutters_width > px(0.) {
-        code.rem / 2. + gutters_width - code.gutter_width
-            + (code.gutter_width - code.row_height).max(px(0.)) / 2.
-    } else {
-        gutters_width + code.rem / 2.
-    };
+    // yin: on the +/− column between the line numbers and the code, as on
+    // GitHub, so it covers neither.
+    let add_left = gutters_width + code.rem / 2.;
     let add_button = add_annotation_button(file, side, ix, add_left, &code, cx);
     h_flex()
         .id("line-row")
@@ -1813,6 +1826,8 @@ fn code_line(
             div()
                 .id("source")
                 .test_support()
+                // yin: code can be selected, so it shows the text cursor.
+                .cursor_text()
                 .map(|this| {
                     if code.soft_wrap {
                         this.flex_1().min_w_0()

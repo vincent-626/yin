@@ -98,6 +98,9 @@ fn is_markdown(path: &str) -> bool {
 /// The highlighter language for a path, by file name or extension.
 pub(super) fn language_for(path: &str) -> &'static str {
     let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+    if let Some(language) = yin_grammars::for_file_name(&name) {
+        return language;
+    }
     if matches!(name.as_str(), "makefile" | "gnumakefile") {
         return "make";
     }
@@ -132,6 +135,12 @@ pub(super) fn language_for(path: &str) -> &'static str {
         Some("scala") => "scala",
         Some("php") => "php",
         Some("diff" | "patch") => "diff",
+        Some("mk" | "mak") => "make",
+        Some("cs") => "csharp",
+        Some("ex" | "exs") => "elixir",
+        Some("svelte") => "svelte",
+        Some("astro") => "astro",
+        Some("cmake") => "cmake",
         _ => "text",
     }
 }

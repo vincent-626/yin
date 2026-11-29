@@ -4,6 +4,7 @@
 //! helpers and config behave exactly as they do in a terminal.
 
 mod compare;
+mod generated;
 mod github;
 mod history;
 mod patch;
@@ -17,6 +18,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context as _, Result, anyhow, bail};
 
 pub use compare::{Layer, Stack};
+pub use generated::looks_generated;
 pub use github::{PullRequest, ReviewComment, ReviewThread};
 pub use history::{BlameLine, BranchRef, Commit, Stash, Worktree};
 pub use patch::{FilePatch, LinePosition, RowKind, Side};
@@ -597,6 +599,19 @@ impl Repository {
         self.git(["switch", "--create", name]).map(drop)
     }
 
+    /// The web page of the repository `origin` (else the first remote)
+    /// points at, such as `https://github.com/owner/repo`, when its host
+    /// serves one.
+    pub fn web_url(&self) -> Option<String> {
+        let remotes = self.remotes().ok()?;
+        let remote = remotes
+            .iter()
+            .find(|name| *name == "origin")
+            .or(remotes.first())?;
+        let url = self.git(["remote", "get-url", remote]).ok()?;
+        web_url_of(url.trim())
+    }
+
     pub fn remotes(&self) -> Result<Vec<String>> {
         Ok(self.git(["remote"])?.lines().map(str::to_owned).collect())
     }
@@ -756,3 +771,37 @@ impl Repository {
 
 #[cfg(test)]
 mod tests;
+
+/// The https page for a remote URL: `git@host:owner/repo.git`,
+/// `ssh://git@host/owner/repo`, or `https://host/owner/repo.git`.
+pub fn web_url_of(remote: &str) -> Option<String> {
+    let rest = remote.trim().trim_end_matches('/');
+    let (host, path) = if let Some(rest) = rest
+        .strip_prefix("https://")
+        .or_else(|| rest.strip_prefix("http://"))
+        .or_else(|| rest.strip_prefix("ssh://"))
+        .or_else(|| rest.strip_prefix("git://"))
+    {
+        rest.split_once('/')?
+    } else {
+        // scp-like: user@host:path
+        let (host, path) = rest.split_once(':')?;
+        if host.contains('/') {
+            return None;
+        }
+        (host, path)
+    };
+    // Drop credentials and ports.
+    let host = host.rsplit('@').next()?;
+    let host = host.split(':').next()?;
+    let path = path.trim_start_matches('/').trim_end_matches(".git");
+    if host.is_empty() || path.split('/').filter(|part| !part.is_empty()).count() < 2 {
+        return None;
+    }
+    Some(format!("https://{host}/{path}"))
+}
+
+/// A commit's page under a repository's web URL.
+pub fn commit_web_url(web_url: &str, oid: &str) -> String {
+    format!("{web_url}/commit/{oid}")
+}

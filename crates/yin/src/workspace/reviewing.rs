@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui_kit::Context;
 use yin_git::Status;
 
-use super::{Section, Workspace};
+use super::Workspace;
 use crate::review::content_hash;
 
 /// A hash of each changed file's working-tree contents; run off the main thread.
@@ -56,9 +56,6 @@ impl Workspace {
         let Some(key) = self.selected_key() else {
             return;
         };
-        if matches!(key.section, Section::Stashes) {
-            return;
-        }
         if self.reviewed.contains(&key.path) {
             self.reviews.unmark(&key.path);
         } else if let Some(hash) = self.review_hashes.get(&key.path) {
