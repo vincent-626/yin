@@ -25,6 +25,9 @@ yin changed starts with a comment saying so, and each change is listed here:
 - **File headers fit the visible width** (`src/diff/mod.rs`,
   `render_file_header`): they stay put against horizontal scrolling, so their
   counts and buttons aren't past the end of the longest line.
+- **Jumps clear the pinned header** (`src/diff/state.rs`,
+  `clear_pinned_header`): a line scrolled to the top by find, next change or
+  keyboard selection lands below the pinned header instead of under it.
 - **The + for notes, again** (`src/diff/mod.rs`): on the +/− column between
   the line numbers and the code, and as narrow as that column.
 - **Text cursor over diff code** (`src/diff/mod.rs`, `code_line`).

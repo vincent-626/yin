@@ -1018,6 +1018,7 @@ impl DiffState {
         cx.emit(DiffEvent::SelectionEnded(range));
         if let Some(row) = self.expand_line(&position) {
             self.list.scroll_to_reveal_item(row);
+            self.clear_pinned_header(row);
         }
     }
 
@@ -1264,6 +1265,7 @@ impl DiffState {
                 item_ix: ix,
                 offset_in_item: px(0.),
             });
+            self.clear_pinned_header(ix);
             cx.notify();
         }
     }
@@ -1311,7 +1313,26 @@ impl DiffState {
                 item_ix,
                 offset_in_item: px(0.),
             });
+            self.clear_pinned_header(item_ix);
         }
+    }
+
+    /// A row scrolled to the top would sit under its file's pinned header;
+    /// scroll back by the header's height so it shows (a yin change).
+    fn clear_pinned_header(&self, row: usize) {
+        if matches!(self.rows.get(row), None | Some(DisplayRow::File(_))) {
+            return;
+        }
+        if self.list.logical_scroll_top().item_ix != row {
+            return;
+        }
+        let pinned = self.pinned_height.get();
+        let height = if pinned > px(0.) {
+            pinned
+        } else {
+            self.row_height.unwrap_or_default() * 2.
+        };
+        self.list.scroll_by(-height);
     }
 
     /// Rebuilds rows and restores the source line at the top of the viewport.

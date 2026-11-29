@@ -25,6 +25,8 @@ next version.
   (`cmd-b`).
 - Stashes no longer show in the Changes list; stash and pop the latest from
   the git menu, the palette, `s` and `shift-s`.
+- Fixed: a line jumped to by find or next change could land under the pinned
+  file header.
 - Fixed: inline blame and hover cards stuck to the top of the file once their
   line scrolled out of view.
 
